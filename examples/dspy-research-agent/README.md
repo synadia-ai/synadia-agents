@@ -11,7 +11,7 @@ so registration, the verb-first subjects, heartbeats, and stream termination are
 - **[Bun](https://bun.sh)** and a reachable **NATS** server — a local `nats-server`, or a remote / Synadia Cloud cluster via a
   named context (see [Connecting to NATS](#connecting-to-nats)).
 - **`NVIDIA_API_KEY`** — for the OpenAI-compatible inference endpoint ([build.nvidia.com](https://build.nvidia.com)).
-- **One web-search key** — `TAVILY_API_KEY` ([app.tavily.com](https://app.tavily.com)) **or** `EXA_API_KEY`
+- **One web-search key** — `KEENABLE_API_KEY` ([keenable.ai](https://keenable.ai)), `TAVILY_API_KEY` ([app.tavily.com](https://app.tavily.com)) **or** `EXA_API_KEY`
   ([dashboard.exa.ai](https://dashboard.exa.ai)). Without one the agent still starts, but every search returns a clear
   "disabled" error (`provider: stub`).
 - The local SDKs **built once** — this example links them via `file:`. See the monorepo [`README-DEV.md`](../../README-DEV.md).
@@ -87,7 +87,8 @@ from any protocol client — `../agent-web-ui/`, `../../client-sdk/typescript/ex
 | `NVIDIA_API_KEY`         | (required)                            | API key for the OpenAI-compatible endpoint                                    |
 | `NVIDIA_API_URL`         | `https://integrate.api.nvidia.com/v1` | OpenAI-compatible base URL                                                     |
 | `RESEARCH_MODEL`         | `openai/gpt-oss-120b`                 | model ID for the actor / responder — keep this capable (see [Model](#model--use-a-capable-one)) |
-| `RESEARCH_PROVIDER`      | auto                                  | `tavily` \| `exa` — unset auto-picks by which key is present                  |
+| `RESEARCH_PROVIDER`      | auto                                  | `keenable` \| `tavily` \| `exa` — unset auto-picks by which key is present                  |
+| `KEENABLE_API_KEY` | (optional) | required when provider is `keenable`; used first when provider is unset |
 | `TAVILY_API_KEY`         | (optional)                            | required when provider is `tavily`                                            |
 | `EXA_API_KEY`            | (optional)                            | required when provider is `exa`                                               |
 | `RESEARCH_MAX_TURNS`     | `15`                                  | max actor REPL turns per request                                             |
@@ -140,11 +141,14 @@ The agent only exposes `web.findSimilar` to the REPL when the active provider im
 
 | Provider                                  | `RESEARCH_PROVIDER`               | Keys             | Status                             |
 |-------------------------------------------|-----------------------------------|------------------|------------------------------------|
+| Keenable ([docs](https://docs.keenable.ai/)) | `keenable` | `KEENABLE_API_KEY` | implemented |
 | Tavily ([docs](https://docs.tavily.com/)) | `tavily`                          | `TAVILY_API_KEY` | implemented                        |
 | Exa ([docs](https://docs.exa.ai/))        | `exa`                             | `EXA_API_KEY`    | implemented (adds `findSimilar`)   |
 | Stub (disabled)                           | any unknown value, or no keys set | —                | returns a clear error to the agent |
 
-If `RESEARCH_PROVIDER` is unset, the agent auto-selects: Tavily if `TAVILY_API_KEY` is set, else Exa if `EXA_API_KEY` is set, else stub.
+If `RESEARCH_PROVIDER` is unset, the agent auto-selects: Keenable if `KEENABLE_API_KEY` is set, else Tavily if `TAVILY_API_KEY` is set, else Exa if `EXA_API_KEY` is set, else stub. Set `RESEARCH_PROVIDER=tavily` (or `exa`) to use that provider even when a Keenable key is present.
+
+Keenable logs both keyed and keyless requests on its default policy; only Enterprise ZDR differs ([data privacy](https://docs.keenable.ai/data-privacy)). This agent uses only the keyed Keenable API.
 
 Adding Brave / SearxNG / DuckDuckGo is a one-file change: implement the interface, add a branch in `createSearchProvider`.
 

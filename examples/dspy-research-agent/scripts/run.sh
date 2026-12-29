@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the research agent: source .env, kill any previous instance, start fresh.
-# Pass-through env: RESEARCH_MODEL, RESEARCH_PROVIDER, TAVILY_API_KEY,
+# Pass-through env: RESEARCH_MODEL, RESEARCH_PROVIDER, KEENABLE_API_KEY, TAVILY_API_KEY,
 # EXA_API_KEY, RESEARCH_MAX_TURNS, RESEARCH_MAX_SUB_CALLS, RESEARCH_DEBUG,
 # NATS_CONTEXT, NATS_URL.
 set -euo pipefail
@@ -20,8 +20,8 @@ if [[ -z "${NVIDIA_API_KEY:-}" ]]; then
   exit 1
 fi
 
-if [[ -z "${TAVILY_API_KEY:-}" && -z "${EXA_API_KEY:-}" ]]; then
-  echo "note: neither TAVILY_API_KEY nor EXA_API_KEY is set — web.search/web.fetch will raise until you set one" >&2
+if [[ -z "${KEENABLE_API_KEY:-}" && -z "${TAVILY_API_KEY:-}" && -z "${EXA_API_KEY:-}" ]]; then
+  echo "note: none of KEENABLE_API_KEY, TAVILY_API_KEY or EXA_API_KEY is set — web.search/web.fetch will raise until you set one" >&2
 fi
 
 # Match on the absolute entrypoint path so we only stop *this* example's agent

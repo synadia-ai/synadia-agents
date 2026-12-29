@@ -1,5 +1,5 @@
 // Pluggable web-search / page-fetch abstraction used by the RLM agent's
-// `web.*` tool group. Today only Tavily is implemented, but the interface is
+// `web.*` tool group. The interface is
 // the only thing the agent sees — add a new provider here, wire it in
 // `createSearchProvider`, and nothing in index.ts changes.
 
@@ -196,14 +196,80 @@ class StubProvider implements SearchProvider {
 }
 
 // ---------------------------------------------------------------------------
+// Keenable — https://docs.keenable.ai/
+// ---------------------------------------------------------------------------
+
+class KeenableProvider implements SearchProvider {
+  readonly name = "keenable";
+  constructor(private readonly apiKey: string) {}
+
+  private async request(endpoint: "search" | "fetch", body: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+    const res = await fetch("https://api.keenable.ai/v1/" + endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-API-Key": this.apiKey },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error("keenable " + endpoint + " " + res.status + ": " + text.slice(0, 200));
+    }
+    const data = (await res.json()) as { results?: unknown } | null;
+    if (!data || !Array.isArray(data.results)) {
+      throw new Error("keenable " + endpoint + ": response has no results array");
+    }
+    return data.results.filter(
+      (r): r is Record<string, unknown> => typeof r === "object" && r !== null && !Array.isArray(r),
+    );
+  }
+
+  async search(query: string, opts?: { maxResults?: number }): Promise<SearchResult[]> {
+    const maxResults = Math.min(Math.max(opts?.maxResults ?? 5, 1), 10);
+    const results = await this.request("search", {
+      query,
+      max_results: maxResults,
+      mode: "realtime",
+      snippet_max_length: Math.min(10000, Math.max(180, Math.floor(12000 / maxResults))),
+      disable_cards: true,
+    });
+    return results.slice(0, maxResults).map((r) => ({
+      title: typeof r["title"] === "string" ? r["title"] : "",
+      url: typeof r["url"] === "string" ? r["url"] : "",
+      snippet: typeof r["snippet"] === "string" ? r["snippet"] : "",
+    }));
+  }
+
+  async fetch(url: string): Promise<FetchedPage> {
+    assertHttpUrl(url);
+    const results = await this.request("fetch", { urls: [url] });
+    const hit = results[0];
+    if (!hit || typeof hit["content"] !== "string" || !hit["content"]) {
+      const error = hit?.["error"] as { message?: unknown } | undefined;
+      const detail = typeof error?.message === "string" ? " (" + error.message + ")" : "";
+      throw new Error("keenable fetch: no content for " + url + detail);
+    }
+    return {
+      url: typeof hit["url"] === "string" && hit["url"] ? hit["url"] : url,
+      ...(typeof hit["title"] === "string" ? { title: hit["title"] } : {}),
+      content: hit["content"],
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Factory — env-driven selection. Add new providers above and extend this.
 // ---------------------------------------------------------------------------
 
 export function createSearchProvider(env: NodeJS.ProcessEnv = process.env): SearchProvider {
   const explicit = env["RESEARCH_PROVIDER"]?.toLowerCase();
+  const keenableKey = env["KEENABLE_API_KEY"];
   const tavilyKey = env["TAVILY_API_KEY"];
   const exaKey = env["EXA_API_KEY"];
 
+  if (explicit === "keenable") {
+    return keenableKey
+      ? new KeenableProvider(keenableKey)
+      : new StubProvider("RESEARCH_PROVIDER=keenable but KEENABLE_API_KEY is not set");
+  }
   if (explicit === "tavily") {
     return tavilyKey
       ? new TavilyProvider(tavilyKey)
@@ -217,8 +283,9 @@ export function createSearchProvider(env: NodeJS.ProcessEnv = process.env): Sear
   if (explicit) {
     return new StubProvider(`unknown RESEARCH_PROVIDER=${explicit}`);
   }
-  // Auto-select: Tavily first, then Exa. Tie goes to whichever key is set.
+  // Auto-select: Keenable, then Tavily, then Exa.
+  if (keenableKey) return new KeenableProvider(keenableKey);
   if (tavilyKey) return new TavilyProvider(tavilyKey);
   if (exaKey) return new ExaProvider(exaKey);
-  return new StubProvider("no TAVILY_API_KEY or EXA_API_KEY set");
+  return new StubProvider("no KEENABLE_API_KEY, TAVILY_API_KEY or EXA_API_KEY set");
 }
